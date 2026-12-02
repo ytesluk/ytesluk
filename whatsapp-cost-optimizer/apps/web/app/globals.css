@@ -503,3 +503,53 @@ html[data-render="none"] .hero-stage > .scene-poster {
     background: linear-gradient(90deg, #0c1712, transparent 34%), linear-gradient(180deg, transparent 52%, #0c1712 80%);
   }
 }
+
+/* Plans on the product page: the card under the pointer is the dark one; with no pointer over the
+   row, the featured (first) card is. Colors only, so the highlight moves smoothly. */
+.plan-surface {
+  background: var(--surface-1);
+  border-color: var(--border);
+  color: var(--ink-1);
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+.plan-surface .plan-muted { color: var(--ink-2); }
+.plan-surface .plan-button {
+  background: var(--surface-1);
+  border-color: var(--rule);
+  color: var(--ink-1);
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+.plan-card.is-featured .plan-surface,
+.plan-row:hover .plan-card:hover .plan-surface {
+  background: #14201b;
+  border-color: transparent;
+  color: #f4f1e6;
+}
+.plan-card.is-featured .plan-muted,
+.plan-row:hover .plan-card:hover .plan-muted { color: rgba(244, 241, 230, 0.75); }
+.plan-card.is-featured .plan-button,
+.plan-row:hover .plan-card:hover .plan-button {
+  background: #dcf45b;
+  border-color: transparent;
+  color: #14201b;
+}
+.plan-card.is-featured .plan-mark,
+.plan-row:hover .plan-card:hover .plan-mark {
+  background: #dcf45b;
+  color: #14201b;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+/* Pointer on another card: the featured one goes back to the light style. */
+.plan-row:hover .plan-card.is-featured:not(:hover) .plan-surface {
+  background: var(--surface-1);
+  border-color: var(--border);
+  color: var(--ink-1);
+}
+.plan-row:hover .plan-card.is-featured:not(:hover) .plan-muted { color: var(--ink-2); }
+.plan-row:hover .plan-card.is-featured:not(:hover) .plan-button {
+  background: var(--surface-1);
+  border-color: var(--rule);
+  color: var(--ink-1);
+}
+.plan-row:hover .plan-card.is-featured:not(:hover) .plan-mark { background: transparent; color: inherit; padding: 0; }

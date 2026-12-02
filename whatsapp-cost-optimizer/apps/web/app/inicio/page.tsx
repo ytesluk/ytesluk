@@ -378,33 +378,28 @@ export default async function LandingPage() {
             <h2 className={`${h2} mt-4 max-w-3xl`}>
               {TRIAL_DAYS} dias grátis. <span className="marker">Depois, o plano da sua empresa.</span>
             </h2>
-            <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-ink-2">Teste o WCO com o seu WhatsApp e os seus clientes por um mês, sem cartão. Se gostar, escolha o plano; se não, nada para de funcionar.</p>
-            <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-ink-2">Teste o WCO com o seu WhatsApp e os seus clientes por um mês, sem cartão. Depois, escolha o plano para continuar economizando.</p>
+            {/* The card under the pointer takes the dark highlight; with no pointer over the row, the first one has it (globals.css, .plan-row). */}
+            <div className="plan-row mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
               {PLANS.map((p, i) => (
-                <article key={p.code} className="flex">
-                 <Tilt max={5} className={`flex w-full flex-col rounded-3xl border p-6 ${i === 0 ? "border-transparent bg-[#14201b] text-[#f4f1e6]" : "border-line bg-surface"}`}>
+                <article key={p.code} className={`plan-card flex${i === 0 ? " is-featured" : ""}`}>
+                 <Tilt max={5} className="plan-surface flex w-full flex-col rounded-3xl border p-6">
                   <h3 className="font-display text-[20px] font-semibold tracking-tight">{p.name}</h3>
                   <p className="mt-4 flex items-baseline gap-1.5">
                     <span className={p.fee === null ? "font-display text-[26px] font-semibold leading-[30px]" : "figure text-[30px] font-semibold leading-none"}>{p.fee === null ? "Sob consulta" : money(p.fee, "BRL", 0)}</span>
-                    {p.fee ? <span className={`text-sm ${i === 0 ? "opacity-70" : "text-muted"}`}>/mês</span> : null}
+                    {p.fee ? <span className="plan-muted text-sm">/mês</span> : null}
                   </p>
-                  <p className={`mt-4 text-[14.5px] font-medium ${i === 0 ? "" : "text-ink"}`}>
+                  <p className="mt-4 text-[14.5px] font-medium">
                     {p.fee === null ? "Condições sob medida para o seu volume" : (
                       <>
-                        Depois de <span className={i === 0 ? "marker figure" : "figure"}>{TRIAL_DAYS} dias grátis</span>
+                        Depois de <span className="plan-mark figure">{TRIAL_DAYS} dias grátis</span>
                       </>
                     )}
                   </p>
-                  <p className={`mt-2 flex-1 text-[14px] leading-relaxed ${i === 0 ? "opacity-80" : "text-ink-2"}`}>{p.blurb}</p>
-                  {i === 0 ? (
-                    <Link href="/signup" className="lift mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#dcf45b] px-5 text-sm font-semibold text-[#14201b] hover:opacity-90">
-                      Começar {TRIAL_DAYS} dias grátis
-                    </Link>
-                  ) : (
-                    <Link href="/signup" className="lift mt-6 inline-flex h-11 items-center justify-center rounded-full border border-rule bg-surface px-5 text-sm font-semibold text-ink hover:bg-surface-2">
-                      {p.fee === null ? "Começar e falar com a gente" : `Começar ${TRIAL_DAYS} dias grátis`}
-                    </Link>
-                  )}
+                  <p className="plan-muted mt-2 flex-1 text-[14px] leading-relaxed">{p.blurb}</p>
+                  <Link href="/signup" className="plan-button lift mt-6 inline-flex h-11 items-center justify-center rounded-full border px-5 text-sm font-semibold">
+                    {p.fee === null ? "Começar e falar com a gente" : `Começar ${TRIAL_DAYS} dias grátis`}
+                  </Link>
                  </Tilt>
                 </article>
               ))}
@@ -412,7 +407,7 @@ export default async function LandingPage() {
             <ul className="mt-7 grid grid-cols-1 gap-x-10 gap-y-2 text-[14px] leading-relaxed text-ink-2 md:grid-cols-3">
               <li className="border-t border-dashed border-rule pt-3">As mensagens de WhatsApp continuam cobradas pela Meta, direto na sua conta.</li>
               <li className="border-t border-dashed border-rule pt-3">Sem limite de mensagens: a nossa equipe indica o plano certo para a sua operação.</li>
-              <li className="border-t border-dashed border-rule pt-3">Se o teste acabar sem assinatura, nada para de funcionar: só a economia pausa.</li>
+              <li className="border-t border-dashed border-rule pt-3">A economia continua com um plano ativo depois do mês grátis. Sem plano, ela é desligada até você assinar.</li>
             </ul>
           </div>
         </section>
