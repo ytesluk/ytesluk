@@ -24,9 +24,15 @@ No terminal do Codespaces, na pasta do projeto:
 node scripts/configurar-cakto.mjs
 ```
 
-Ele mostra o endereço do webhook para cadastrar na Cakto, pede os dois links de checkout e o secret
-(que aparece como `****`), grava o `.env`, deixa a porta 4000 pública, reinicia o WCO e confere se o
-endereço público aceita uma entrega assinada como a Cakto assina. Os passos abaixo fazem o mesmo, um a um.
+Ele pergunta se deve **criar tudo pela API da Cakto**. Respondendo sim, basta uma chave de API da Cakto
+(*Integrações › Cakto API › Criar Chave de API*, com os escopos de produtos, ofertas e webhooks): o
+assistente cria o produto de assinatura mensal, as ofertas "WCO Empresa pequena" (R$ 199) e "WCO Empresa
+média" (R$ 399) e o webhook com os eventos certos, e pega o secret direto da resposta da Cakto. A chave
+fica só na memória do comando. Respondendo não, ele pede os dois links de checkout e o secret.
+
+Depois, nos dois casos: grava o `.env`, deixa a porta 4000 pública, reinicia o WCO, confere se o endereço
+público aceita uma entrega assinada como a Cakto assina e, no modo automático, pede à própria Cakto um
+evento de teste. Os passos abaixo fazem o mesmo à mão.
 
 ## Configurar (uma vez)
 

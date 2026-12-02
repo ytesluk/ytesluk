@@ -3,15 +3,23 @@
  * Plain Node (>= 18), no `pnpm install` needed. Meant for GitHub Codespaces (works elsewhere with --url).
  * Guide: docs/COBRANCA-CAKTO.md.
  *
- * What only the person can do (their Cakto account): create the subscription offers and the webhook.
- * Everything else is done here:
+ * Two ways:
+ *   A. automatic (recommended): with a Cakto API key (client_id + client_secret, created in the Cakto
+ *      panel under Integrações › Cakto API, scopes for products, offers and webhooks), this creates
+ *      the monthly subscription product, the "Empresa pequena" (R$ 199) and "Empresa média" (R$ 399)
+ *      offers and the webhook, and reads the webhook secret back. The key stays in memory only.
+ *      API per docs.cakto.com.br: POST /public_api/token/ (OAuth2 client credentials),
+ *      POST /public_api/products/ (creates the default offer), PUT/POST /public_api/offers/,
+ *      POST /public_api/webhook/ (returns fields.secret), POST /public_api/webhook/event_test/{id}/.
+ *   B. manual: the person creates them in the panel and pastes the two links and the secret.
+ * Then, either way:
  *   1. shows the webhook address to register in Cakto (this API's public /api/v1/billing/cakto);
  *   2. asks for the two checkout links and the webhook secret (the secret is echoed as "*");
  *   3. writes them to .env (never to Git), makes Codespaces port 4000 public and restarts the stack;
  *   4. checks that the public address answers a signed test delivery exactly as Cakto signs it.
  *
  * Values can also come from the environment: WCO_CAKTO_PEQUENA, WCO_CAKTO_MEDIA, WCO_CAKTO_SECRET,
- * WCO_SALES_CONTACT_URL. Options: --url <public base URL of port 4000> (outside Codespaces),
+ * WCO_SALES_CONTACT_URL (manual), WCO_CAKTO_CLIENT_ID, WCO_CAKTO_CLIENT_SECRET (automatic). Options: --url <public base URL of port 4000> (outside Codespaces),
  * --sem-docker (do not restart docker compose), --env-file <path> (default .env).
  */
 import { createHmac } from "node:crypto";
@@ -25,6 +33,8 @@ const { values: args } = parseArgs({
     url: { type: "string" },
     "sem-docker": { type: "boolean", default: false },
     "env-file": { type: "string", default: ".env" },
+    site: { type: "string" },
+    "cakto-api": { type: "string", default: "https://api.cakto.com.br" },
   },
 });
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -128,12 +138,131 @@ async function signedTest(endpoint, secret) {
   return res.status;
 }
 
+// ------------------------------------------------------------------ Cakto API (automatic mode)
+const EVENTS = [
+  "purchase_approved",
+  "subscription_created",
+  "subscription_renewed",
+  "subscription_renewal_refused",
+  "subscription_late",
+  "subscription_late_recovered",
+  "subscription_paused",
+  "subscription_resumed",
+  "subscription_canceled",
+  "refund",
+  "chargeback",
+];
+const MONTHLY = { type: "subscription", intervalType: "month", interval: 1, recurrence_period: 30, quantity_recurrences: -1, trial_days: 0, status: "active" };
+
+/** What Cakto said about a failed call, without echoing anything we sent. */
+function caktoError(json, status) {
+  if (json && typeof json === "object") {
+    const parts = Object.entries(json).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(" ") : typeof v === "object" ? JSON.stringify(v) : v}`);
+    if (parts.length) return `${status} — ${parts.join("; ").slice(0, 400)}`;
+  }
+  return String(status);
+}
+
+function caktoClient(apiBase, token) {
+  return async (method, path, body) => {
+    const res = await fetch(`${apiBase}/public_api/${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let json;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    return { ok: res.ok, status: res.status, json };
+  };
+}
+
+async function caktoToken(apiBase, clientId, clientSecret) {
+  const res = await fetch(`${apiBase}/public_api/token/`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.access_token) {
+    if (json?.error === "invalid_client") fail("A Cakto recusou a chave de API (client_id ou client_secret errado).");
+    fail(`Não consegui entrar na API da Cakto (${caktoError(json, res.status)}).`);
+  }
+  return json.access_token;
+}
+
+/** Creates the product, the two monthly offers and the webhook; returns the links and the secret. */
+async function createOnCakto(call, endpoint, site) {
+  say("\nCriando na Cakto…");
+  const product = await call("POST", "products/", {
+    name: "WCO — Assinatura",
+    description: "Assinatura mensal do WCO (WhatsApp Cost Optimizer): corta o custo das mensagens de WhatsApp da sua empresa.",
+    price: "199.00",
+    type: "subscription",
+    salesPage: site,
+  });
+  if (!product.ok || !product.json?.id) fail(`A Cakto não criou o produto (${caktoError(product.json, product.status)}). A chave tem o escopo de produtos?`);
+  const productId = product.json.id;
+  say(`[ok] Produto "WCO — Assinatura" criado.`);
+
+  // The product comes with a default offer: make it "Empresa pequena", monthly. If Cakto refuses the
+  // change, a new offer is created instead (and the default one should be disabled in the panel).
+  const offerFor = (name, price) => ({ name, price, product: productId, units: 1, ...MONTHLY });
+  const def = (product.json.offers ?? []).find((o) => o.default) ?? product.json.offers?.[0];
+  let pequenaId = null;
+  if (def?.id) {
+    const upd = await call("PUT", `offers/${def.id}/`, offerFor("WCO Empresa pequena", 199));
+    if (upd.ok) pequenaId = def.id;
+  }
+  if (!pequenaId) {
+    const created = await call("POST", "offers/", offerFor("WCO Empresa pequena", 199));
+    if (!created.ok || !created.json?.id) fail(`A Cakto não criou a oferta Empresa pequena (${caktoError(created.json, created.status)}).`);
+    pequenaId = created.json.id;
+    if (def?.id) say(`[!] A oferta padrão do produto ficou sobrando: desative-a no painel da Cakto (Produtos › WCO — Assinatura › Ofertas).`);
+  }
+  say("[ok] Oferta Empresa pequena — R$ 199/mês.");
+  const media = await call("POST", "offers/", offerFor("WCO Empresa média", 399));
+  if (!media.ok || !media.json?.id) fail(`A Cakto não criou a oferta Empresa média (${caktoError(media.json, media.status)}). A chave tem o escopo de ofertas?`);
+  say("[ok] Oferta Empresa média — R$ 399/mês.");
+
+  const hook = await call("POST", "webhook/", { name: "WCO — assinaturas", url: endpoint, products: [productId], events: EVENTS });
+  const secret = hook.json?.fields?.secret;
+  if (!hook.ok || !secret) fail(`A Cakto não criou o webhook (${caktoError(hook.json, hook.status)}). A chave tem o escopo de webhooks?`);
+  say("[ok] Webhook criado (o secret veio direto da Cakto, sem passar por você).");
+  return { pequena: `https://pay.cakto.com.br/${pequenaId}`, media: `https://pay.cakto.com.br/${media.json.id}`, secret, webhookId: hook.json.id };
+}
+
 async function main() {
   say("WCO — ligar a cobrança pela Cakto\n");
   if (!existsSync("docker-compose.yml")) fail("Rode este comando na pasta do projeto (whatsapp-cost-optimizer).");
   const base = publicBase();
   const endpoint = `${base}/api/v1/billing/cakto`;
 
+  let pequena;
+  let media;
+  let secret;
+  let sales;
+  let webhookId = null;
+  let call = null;
+  const auto = process.env.WCO_CAKTO_CLIENT_ID || (stdin.isTTY && (await readLine("Criar as ofertas e o webhook automaticamente pela API da Cakto? [S/n] ", false)).toLowerCase() !== "n");
+  if (auto) {
+    say("\nNa Cakto, em Integrações › Cakto API › Criar Chave de API, crie uma chave com os escopos de");
+    say("produtos, ofertas e webhooks (leitura e escrita). Cole abaixo (o secret aparece como ****;");
+    say("a chave fica só na memória deste comando, não é gravada em lugar nenhum):\n");
+    const clientId = await prompt("   client_id: ", { env: "WCO_CAKTO_CLIENT_ID" });
+    const clientSecret = await prompt("   client_secret: ", { secret: true, env: "WCO_CAKTO_CLIENT_SECRET" });
+    if (!clientId || !clientSecret) fail("client_id e client_secret são obrigatórios.");
+    const api = args["cakto-api"].replace(/\/$/, "");
+    call = caktoClient(api, await caktoToken(api, clientId, clientSecret));
+    const site = args.site ?? (process.env.CODESPACE_NAME ? `https://${process.env.CODESPACE_NAME}-3000.${process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}` : base.replace(/-4000\./, "-3000."));
+    const made = await createOnCakto(call, endpoint, site);
+    ({ pequena, media, secret, webhookId } = made);
+    sales = await prompt("\n   Contato para 'Empresa grande' (link de WhatsApp, mailto: ou página; Enter para pular): ", { env: "WCO_SALES_CONTACT_URL", optional: true });
+  } else {
   say("1) Na Cakto, crie um produto de ASSINATURA MENSAL com duas ofertas:");
   say("     • WCO Empresa pequena — R$ 199/mês");
   say("     • WCO Empresa média   — R$ 399/mês");
@@ -145,12 +274,13 @@ async function main() {
   say("   subscription_resumed, subscription_canceled, refund e chargeback. Copie o secret que a Cakto gera.\n");
   say("3) Cole os valores abaixo (o secret aparece como ****):\n");
 
-  const pequena = checkoutLink(await prompt("   Link de checkout — Empresa pequena: ", { env: "WCO_CAKTO_PEQUENA" }), "Empresa pequena");
-  const media = checkoutLink(await prompt("   Link de checkout — Empresa média: ", { env: "WCO_CAKTO_MEDIA" }), "Empresa média");
+  pequena = checkoutLink(await prompt("   Link de checkout — Empresa pequena: ", { env: "WCO_CAKTO_PEQUENA" }), "Empresa pequena");
+  media = checkoutLink(await prompt("   Link de checkout — Empresa média: ", { env: "WCO_CAKTO_MEDIA" }), "Empresa média");
   if (pequena === media) fail("Os dois links são iguais: cada plano precisa da sua própria oferta.");
-  const secret = await prompt("   Secret do webhook: ", { secret: true, env: "WCO_CAKTO_SECRET" });
+  secret = await prompt("   Secret do webhook: ", { secret: true, env: "WCO_CAKTO_SECRET" });
   if (secret.length < 8) fail("Secret vazio ou curto demais: copie o secret do webhook na Cakto.");
-  const sales = await prompt("   Contato para 'Empresa grande' (link de WhatsApp, mailto: ou página; Enter para pular): ", { env: "WCO_SALES_CONTACT_URL", optional: true });
+  sales = await prompt("   Contato para 'Empresa grande' (link de WhatsApp, mailto: ou página; Enter para pular): ", { env: "WCO_SALES_CONTACT_URL", optional: true });
+  }
 
   const updates = { CAKTO_CHECKOUT_PEQUENA: pequena, CAKTO_CHECKOUT_MEDIA: media, CAKTO_WEBHOOK_SECRET: secret };
   if (sales) updates.SALES_CONTACT_URL = sales;
@@ -181,7 +311,14 @@ async function main() {
   if (status === 401) fail("O WCO recusou a assinatura: o secret do .env não é o que o servidor carregou. Rode de novo.");
   if (status === 503) fail("O WCO ainda não carregou o secret: confira o .env e rode de novo.");
   if (status !== 200) fail(`O endereço público não respondeu (status ${status || "sem resposta"}). A porta 4000 está pública?`);
-  say("[ok] O WCO recebe e confere as entregas da Cakto.\n");
+  say("[ok] O WCO recebe e confere as entregas assinadas.");
+  if (call && webhookId) {
+    // Now from Cakto itself: its test delivery must reach this address (an abandoned checkout: nothing is recorded).
+    const t = await call("POST", `webhook/event_test/${webhookId}/?event_id=checkout_abandonment`);
+    if (t.ok) say("[ok] A Cakto enviou um evento de teste para o WCO.");
+    else say(`[!] O teste pela Cakto não passou (${caktoError(t.json, t.status)}). Use 'Testar webhook' no painel da Cakto.`);
+  }
+  say("");
 
   say("Pronto! A cobrança está ligada:");
   say("  • Em Plano e uso, o botão 'Assinar' abre o pagamento da Cakto.");
