@@ -404,11 +404,22 @@ export default async function LandingPage() {
                 </article>
               ))}
             </div>
-            <ul className="mt-7 grid grid-cols-1 gap-x-10 gap-y-2 text-[14px] leading-relaxed text-ink-2 md:grid-cols-3">
-              <li className="border-t border-dashed border-rule pt-3">As mensagens de WhatsApp continuam cobradas pela Meta, direto na sua conta.</li>
-              <li className="border-t border-dashed border-rule pt-3">Sem limite de mensagens: a nossa equipe indica o plano certo para a sua operação.</li>
-              <li className="border-t border-dashed border-rule pt-3">A economia continua com um plano ativo depois do mês grátis. Sem plano, ela é desligada até você assinar.</li>
-            </ul>
+            {/* One note for all plans (not one per card): a single box, full width, under the row. */}
+            <div className="mt-7 rounded-2xl border border-dashed border-rule px-5 py-4">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Vale para todos os planos</p>
+              <ul className="mt-2 space-y-1.5 text-[14px] leading-relaxed text-ink-2">
+                {[
+                  "As mensagens de WhatsApp continuam cobradas pela Meta, direto na sua conta.",
+                  "Sem limite de mensagens: a nossa equipe indica o plano certo para a sua operação.",
+                  "A economia continua com um plano ativo depois do mês grátis. Sem plano, ela é desligada até você assinar.",
+                ].map((t) => (
+                  <li key={t} className="flex gap-2">
+                    <Check className="mt-1 size-4 shrink-0 text-accent" aria-hidden />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </section>
 
