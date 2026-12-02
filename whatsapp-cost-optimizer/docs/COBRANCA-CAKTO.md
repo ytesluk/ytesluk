@@ -16,6 +16,18 @@ só os motores de economia ficam desligados até a empresa assinar.
 Fonte da integração: documentação oficial da Cakto — [Guia de Webhooks](https://docs.cakto.com.br/conceitos/webhooks.md)
 e [Redirect pós-pagamento](https://docs.cakto.com.br/conceitos/redirect-pos-pagamento.md).
 
+## Jeito rápido: assistente
+
+No terminal do Codespaces, na pasta do projeto:
+
+```bash
+node scripts/configurar-cakto.mjs
+```
+
+Ele mostra o endereço do webhook para cadastrar na Cakto, pede os dois links de checkout e o secret
+(que aparece como `****`), grava o `.env`, deixa a porta 4000 pública, reinicia o WCO e confere se o
+endereço público aceita uma entrega assinada como a Cakto assina. Os passos abaixo fazem o mesmo, um a um.
+
 ## Configurar (uma vez)
 
 1. **Na Cakto, crie um produto de assinatura mensal** com duas ofertas: "WCO Empresa pequena" (R$ 199)

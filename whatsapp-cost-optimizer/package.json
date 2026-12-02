@@ -37,6 +37,7 @@
     "historico": "tsx scripts/history.ts",
     "teste-numero": "node scripts/test-number.mjs",
     "configurar-teste": "node scripts/configurar-teste.mjs",
+    "configurar-cakto": "node scripts/configurar-cakto.mjs",
     "generate": "tsx scripts/generate-datasets.ts",
     "research": "tsx scripts/research.ts",
     "smoke": "tsx scripts/smoke.ts"
