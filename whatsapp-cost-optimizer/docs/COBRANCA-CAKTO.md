@@ -60,10 +60,10 @@ evento de teste. Os passos abaixo fazem o mesmo à mão.
 ## Como funciona
 
 - O botão **Assinar** abre o checkout da Cakto com `?callback=<token da conta>`. O token é opaco
-- Depois que a empresa assina, **Plano e uso** mostra o plano dela em destaque ("Seu plano"). Os outros planos aparecem com "Trocar para este plano", que leva ao contato (`SALES_CONTACT_URL`): a troca é feita pela equipe, para a empresa não ficar com duas assinaturas na Cakto.
   (não tem e-mail nem nome) e volta no webhook (`data.callback`), o que liga o pagamento à conta certa.
   Sem o token (por exemplo, numa renovação), a conta é achada pelo id da assinatura na Cakto e, por
   último, pelo e-mail do dono da conta.
+- Depois que a empresa assina, **Plano e uso** mostra o plano dela em destaque ("Seu plano"). Os outros planos aparecem com "Trocar para este plano", que leva ao contato (`SALES_CONTACT_URL`): a troca é feita pela equipe, para a empresa não ficar com duas assinaturas na Cakto.
 - Cada entrega é verificada pela assinatura `X-Cakto-Signature` (HMAC-SHA256 de
   `"{X-Cakto-Timestamp}.{corpo}"` com o secret, até 5 minutos de diferença); sem o header, vale o
   campo `secret` do corpo. Entrega repetida (retentativa) é ignorada pelo par `data.id` + evento.
