@@ -152,6 +152,8 @@ const EVENTS = [
   "refund",
   "chargeback",
 ];
+/** Scopes the key needs (docs.cakto.com.br, Autenticação › Escopos de acesso): read/write level + the resources. */
+const NEEDED_SCOPES = ["read", "write", "products", "offers", "webhooks"];
 const MONTHLY = { type: "subscription", intervalType: "month", interval: 1, recurrence_period: 30, quantity_recurrences: -1, trial_days: 0, status: "active" };
 
 /** What Cakto said about a failed call, without echoing anything we sent. */
@@ -192,6 +194,12 @@ async function caktoToken(apiBase, clientId, clientSecret) {
     if (json?.error === "invalid_client") fail("A Cakto recusou a chave de API (client_id ou client_secret errado).");
     fail(`Não consegui entrar na API da Cakto (${caktoError(json, res.status)}).`);
   }
+  // The token says which scopes the key has (space separated): check them before creating anything.
+  const granted = new Set(String(json.scope ?? "").split(/\s+/).filter(Boolean));
+  const missing = granted.size ? NEEDED_SCOPES.filter((sc) => !granted.has(sc)) : [];
+  if (missing.length) {
+    fail(`A chave de API não tem ${missing.length === 1 ? "o escopo" : "os escopos"} ${missing.join(", ")}. Na Cakto (Integrações › Cakto API), crie uma chave nova marcando ${NEEDED_SCOPES.join(", ")} e rode de novo.`);
+  }
   return json.access_token;
 }
 
@@ -205,7 +213,10 @@ async function createOnCakto(call, endpoint, site) {
     type: "subscription",
     salesPage: site,
   });
-  if (!product.ok || !product.json?.id) fail(`A Cakto não criou o produto (${caktoError(product.json, product.status)}). A chave tem o escopo de produtos?`);
+  if (!product.ok || !product.json?.id) {
+    if (product.status === 403) fail(`A Cakto não deixou criar o produto (sem permissão). A chave precisa dos escopos ${NEEDED_SCOPES.join(", ")}; o "write" (escrita) é o que mais costuma faltar. Crie uma chave nova com todos marcados e rode de novo.`);
+    fail(`A Cakto não criou o produto (${caktoError(product.json, product.status)}).`);
+  }
   const productId = product.json.id;
   say(`[ok] Produto "WCO — Assinatura" criado.`);
 
@@ -250,8 +261,8 @@ async function main() {
   let call = null;
   const auto = process.env.WCO_CAKTO_CLIENT_ID || (stdin.isTTY && (await readLine("Criar as ofertas e o webhook automaticamente pela API da Cakto? [S/n] ", false)).toLowerCase() !== "n");
   if (auto) {
-    say("\nNa Cakto, em Integrações › Cakto API › Criar Chave de API, crie uma chave com os escopos de");
-    say("produtos, ofertas e webhooks (leitura e escrita). Cole abaixo (o secret aparece como ****;");
+    say("\nNa Cakto, em Integrações › Cakto API › Criar Chave de API, crie uma chave marcando os escopos");
+    say(`${NEEDED_SCOPES.join(", ")}. Cole abaixo (o secret aparece como ****;`);
     say("a chave fica só na memória deste comando, não é gravada em lugar nenhum):\n");
     const clientId = await prompt("   client_id: ", { env: "WCO_CAKTO_CLIENT_ID" });
     const clientSecret = await prompt("   client_secret: ", { secret: true, env: "WCO_CAKTO_CLIENT_SECRET" });
