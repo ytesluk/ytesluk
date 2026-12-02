@@ -11,11 +11,11 @@ import heroPosterNarrow from "@/components/landing/hero-poster-narrow.webp";
 import heroPoster from "@/components/landing/hero-poster.webp";
 import { tierScript } from "@/components/landing/three/tier";
 import { NARROW_QUERY } from "@/components/landing/three/frame";
-import { PLANS } from "@/components/landing/plans";
+import { PLANS, TRIAL_DAYS } from "@/components/landing/plans";
 import { MotionSwitch } from "@/components/landing/motion-switch";
 import { PanelShowcase } from "@/components/landing/panel-showcase";
 import { Scene3D } from "@/components/landing/scene3d";
-import { int, money } from "@/lib/numbers";
+import { money } from "@/lib/numbers";
 import { sessionToken } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +71,7 @@ const FEATURES = [
 const FAQ = [
   {
     q: "Quanto eu vou economizar?",
-    a: "Depende do seu volume e do perfil dos seus envios. Por isso existe o plano Free: você conecta o WhatsApp da empresa e o extrato mostra, com os seus próprios dados, quanto saiu da fatura. Você decide com o número real na mão, não com promessa.",
+    a: "Depende do seu volume e do perfil dos seus envios. Por isso o primeiro mês é grátis: você conecta o WhatsApp da empresa e o extrato mostra, com os seus próprios dados, quanto saiu da fatura. Você decide com o número real na mão, não com promessa.",
   },
   {
     q: "Como o WCO reduz a fatura?",
@@ -375,31 +375,34 @@ export default async function LandingPage() {
         <section id="planos" className={`${wrap} scroll-mt-24 pb-16 sm:pb-24`}>
           <div className="border-t border-dashed border-rule pt-16 sm:pt-24">
             <p className={`${eyebrow} text-accent`}>Planos</p>
-            <h2 className={`${h2} mt-4 max-w-3xl`}>Comece de graça. Mude de plano quando o volume pedir.</h2>
-            <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {PLANS.map((p) => (
+            <h2 className={`${h2} mt-4 max-w-3xl`}>
+              {TRIAL_DAYS} dias grátis. <span className="marker">Depois, o plano da sua empresa.</span>
+            </h2>
+            <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-ink-2">Teste o WCO com o seu WhatsApp e os seus clientes por um mês, sem cartão. Se gostar, escolha o plano; se não, nada para de funcionar.</p>
+            <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+              {PLANS.map((p, i) => (
                 <article key={p.code} className="flex">
-                 <Tilt max={5} className={`flex w-full flex-col rounded-3xl border p-6 ${p.code === "FREE" ? "border-transparent bg-[#14201b] text-[#f4f1e6]" : "border-line bg-surface"}`}>
+                 <Tilt max={5} className={`flex w-full flex-col rounded-3xl border p-6 ${i === 0 ? "border-transparent bg-[#14201b] text-[#f4f1e6]" : "border-line bg-surface"}`}>
                   <h3 className="font-display text-[20px] font-semibold tracking-tight">{p.name}</h3>
                   <p className="mt-4 flex items-baseline gap-1.5">
-                    <span className={p.fee === null ? "font-display text-[26px] font-semibold leading-[30px]" : "figure text-[30px] font-semibold leading-none"}>{p.fee === null ? "Sob consulta" : p.fee === 0 ? "R$ 0" : money(p.fee, "BRL", 0)}</span>
-                    {p.fee ? <span className={`text-sm ${p.code === "FREE" ? "opacity-70" : "text-muted"}`}>/mês</span> : null}
+                    <span className={p.fee === null ? "font-display text-[26px] font-semibold leading-[30px]" : "figure text-[30px] font-semibold leading-none"}>{p.fee === null ? "Sob consulta" : money(p.fee, "BRL", 0)}</span>
+                    {p.fee ? <span className={`text-sm ${i === 0 ? "opacity-70" : "text-muted"}`}>/mês</span> : null}
                   </p>
-                  <p className={`mt-4 text-[14.5px] font-medium ${p.code === "FREE" ? "" : "text-ink"}`}>
-                    {p.fee === null ? "Acima de 500.000 avisos por mês" : (
+                  <p className={`mt-4 text-[14.5px] font-medium ${i === 0 ? "" : "text-ink"}`}>
+                    {p.fee === null ? "Condições sob medida para o seu volume" : (
                       <>
-                        Até <span className={p.code === "FREE" ? "marker figure" : "figure"}>{int(p.events)}</span> avisos por mês
+                        Depois de <span className={i === 0 ? "marker figure" : "figure"}>{TRIAL_DAYS} dias grátis</span>
                       </>
                     )}
                   </p>
-                  <p className={`mt-2 flex-1 text-[14px] leading-relaxed ${p.code === "FREE" ? "opacity-80" : "text-ink-2"}`}>{p.blurb}</p>
-                  {p.code === "FREE" ? (
+                  <p className={`mt-2 flex-1 text-[14px] leading-relaxed ${i === 0 ? "opacity-80" : "text-ink-2"}`}>{p.blurb}</p>
+                  {i === 0 ? (
                     <Link href="/signup" className="lift mt-6 inline-flex h-11 items-center justify-center rounded-full bg-[#dcf45b] px-5 text-sm font-semibold text-[#14201b] hover:opacity-90">
-                      Criar conta grátis
+                      Começar {TRIAL_DAYS} dias grátis
                     </Link>
                   ) : (
                     <Link href="/signup" className="lift mt-6 inline-flex h-11 items-center justify-center rounded-full border border-rule bg-surface px-5 text-sm font-semibold text-ink hover:bg-surface-2">
-                      Começar pelo Free
+                      {p.fee === null ? "Começar e falar com a gente" : `Começar ${TRIAL_DAYS} dias grátis`}
                     </Link>
                   )}
                  </Tilt>
@@ -408,8 +411,8 @@ export default async function LandingPage() {
             </div>
             <ul className="mt-7 grid grid-cols-1 gap-x-10 gap-y-2 text-[14px] leading-relaxed text-ink-2 md:grid-cols-3">
               <li className="border-t border-dashed border-rule pt-3">As mensagens de WhatsApp continuam cobradas pela Meta, direto na sua conta.</li>
-              <li className="border-t border-dashed border-rule pt-3">Passar do volume incluído não bloqueia nenhuma mensagem.</li>
-              <li className="border-t border-dashed border-rule pt-3">Toda conta começa no Free. A mudança de plano é feita com a nossa equipe.</li>
+              <li className="border-t border-dashed border-rule pt-3">Sem limite de mensagens: a nossa equipe indica o plano certo para a sua operação.</li>
+              <li className="border-t border-dashed border-rule pt-3">Se o teste acabar sem assinatura, nada para de funcionar: só a economia pausa.</li>
             </ul>
           </div>
         </section>
@@ -448,7 +451,7 @@ export default async function LandingPage() {
           <h2 className="max-w-4xl font-display text-[clamp(32px,5vw,60px)] font-semibold leading-[1.14] tracking-[-0.02em] text-ink">
             Descubra quanto da sua fatura <span className="marker">pode ficar no seu caixa.</span>
           </h2>
-          <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-ink-2">Conecte o WhatsApp da sua empresa no plano Free. Em poucos dias o extrato mostra o número, com os seus próprios dados.</p>
+          <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-ink-2">Conecte o WhatsApp da sua empresa e use um mês grátis. Em poucos dias o extrato mostra o número, com os seus próprios dados.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href={logged ? "/" : "/signup"} className={`${btnPrimary} !bg-[#dcf45b] !text-[#14201b]`}>
               {logged ? "Abrir o painel" : "Criar conta grátis"} <ArrowRight className="size-4" aria-hidden />

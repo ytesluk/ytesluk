@@ -91,6 +91,8 @@ export async function signup(ctx: AppContext, raw: unknown) {
   try {
     created = await ctx.db.$transaction(async (tx) => {
       const tenant = await provisionTenant(tx, { slug, name: input.companyName, timezone: input.timezone });
+      // Free month: after it, without a paid plan, the savings pause (messages keep going out).
+      await tx.tenant.update({ where: { id: tenant.id }, data: { trialEndsAt: new Date(ctx.now().getTime() + ctx.config.env.TRIAL_DAYS * 86_400_000) } });
       const user = await tx.user.create({ data: { tenantId: tenant.id, email, name: input.name, passwordHash: hashPassword(input.password), role: "OWNER" } });
       return { tenant, user };
     });

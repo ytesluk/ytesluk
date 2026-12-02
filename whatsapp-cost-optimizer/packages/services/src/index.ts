@@ -30,3 +30,4 @@ export * from "./followups";
 export * from "./outbound-webhooks";
 export * from "./routing";
 export * from "./finops-analytics";
+export * from "./subscription";

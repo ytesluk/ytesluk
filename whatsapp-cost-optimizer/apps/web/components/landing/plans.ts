@@ -1,10 +1,12 @@
 /**
  * Public plan table. Mirrors the plans seeded by the API (packages/services/src/seed.ts, PLANS):
- * change both together. `fee: null` = price on request.
+ * change both together. `fee: null` = price on request. No plan has a message limit: the WCO team
+ * recommends the plan for each operation. Every account starts with a free month.
  */
-export const PLANS: Array<{ code: string; name: string; fee: number | null; events: number; blurb: string }> = [
-  { code: "FREE", name: "Free", fee: 0, events: 1_000, blurb: "Para medir a economia real com os seus próprios dados." },
-  { code: "STARTER", name: "Starter", fee: 199, events: 50_000, blurb: "Para a operação que fala com clientes todos os dias." },
-  { code: "PRO", name: "Pro", fee: 899, events: 500_000, blurb: "Para volume alto e vários sistemas enviando." },
-  { code: "ENTERPRISE", name: "Enterprise", fee: null, events: 100_000_000, blurb: "Para grandes operações, com condições sob medida." },
+export const TRIAL_DAYS = 30;
+
+export const PLANS: Array<{ code: string; name: string; fee: number | null; blurb: string }> = [
+  { code: "STARTER", name: "Empresa pequena", fee: 199, blurb: "Para a operação que fala com clientes todos os dias." },
+  { code: "PRO", name: "Empresa média", fee: 399, blurb: "Para volume maior e mais de um sistema enviando." },
+  { code: "ENTERPRISE", name: "Empresa grande", fee: null, blurb: "Para grandes operações, com condições sob medida." },
 ];

@@ -50,7 +50,7 @@ export function SignupForm({ termsUrl, privacyUrl }: { termsUrl: string | null; 
   };
 
   return (
-    <AuthFrame title="Criar conta" lead="Plano Free, sem cartão. Depois você conecta o WhatsApp da sua empresa.">
+    <AuthFrame title="Criar conta" lead="30 dias grátis, sem cartão. Depois você conecta o WhatsApp da sua empresa.">
         <form onSubmit={submit} className="space-y-4">
           <Field label="Nome da empresa">
             <Input autoComplete="organization" required minLength={2} maxLength={120} value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} />

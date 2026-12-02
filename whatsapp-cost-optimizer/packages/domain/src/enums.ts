@@ -244,6 +244,7 @@ export const AlertType = {
   ACCOUNT_RESTRICTION: "ACCOUNT_RESTRICTION",
   PLAN_USAGE_NEAR_LIMIT: "PLAN_USAGE_NEAR_LIMIT",
   TEMPLATE_REJECTED: "TEMPLATE_REJECTED",
+  BILLING: "BILLING",
 } as const;
 export type AlertType = (typeof AlertType)[keyof typeof AlertType];
 

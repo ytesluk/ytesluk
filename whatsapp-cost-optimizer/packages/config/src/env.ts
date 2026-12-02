@@ -37,6 +37,14 @@ export const EnvSchema = z.object({
   SIGNUP_ENABLED: bool(true),
   /** Version of the terms of use / privacy notice a new account accepts (recorded in the audit log). */
   TERMS_VERSION: z.string().default("2026-10"),
+  /** Free trial of a new account, in days; when it ends without a subscription the savings pause. */
+  TRIAL_DAYS: z.coerce.number().int().min(0).default(30),
+  /** Cakto (payment gateway): checkout links of the "Pequena" and "Média" offers and the webhook secret. */
+  CAKTO_CHECKOUT_PEQUENA: optionalString,
+  CAKTO_CHECKOUT_MEDIA: optionalString,
+  CAKTO_WEBHOOK_SECRET: optionalString,
+  /** Where "Grande" (price on request) sends the company: a WhatsApp link, e-mail (mailto:) or page. */
+  SALES_CONTACT_URL: optionalString,
   HASH_PEPPER: optionalString,
   SECRET_PROVIDER: z.enum(["development", "docker", "production"]).default("development"),
   SECRETS_DIR: z.string().default("/run/secrets"),

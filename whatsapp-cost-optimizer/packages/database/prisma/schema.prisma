@@ -188,6 +188,7 @@ enum AlertType {
   PLAN_USAGE_NEAR_LIMIT
   /// Meta rejected a message the company wrote in the WCO: what was waiting for it was not sent.
   TEMPLATE_REJECTED
+  BILLING
 }
 
 enum AlertSeverity {
@@ -270,6 +271,10 @@ model Tenant {
   /// Whether this tenant currently sends through a BSP (affects realized BSP costs).
   usesBsp          Boolean  @default(false)
   plan             PlanCode @default(FREE)
+  /// End of the free trial (null = account from before trials: never paused).
+  trialEndsAt      DateTime? @db.Timestamptz(3)
+  /// Opaque token sent to the payment gateway's checkout (?callback=), to find the account on payment.
+  billingRef       String?   @unique
   /// Inbox: store conversation texts (encrypted) so agents can chat inside the WCO. Off = data minimization.
   inboxEnabled     Boolean  @default(true)
   /// Fee model of the BSP the tenant used BEFORE connecting directly through the WCO (JSON BspFeeModel).
@@ -1353,11 +1358,32 @@ model Subscription {
   id        String    @id @default(uuid(7)) @db.Uuid
   tenantId  String    @unique @db.Uuid
   plan      PlanCode
+  /// ACTIVE | PAST_DUE | CANCELED (paid until endsAt) | PAUSED | ENDED
   status    String    @default("ACTIVE")
   startedAt DateTime  @default(now()) @db.Timestamptz(3)
+  /// Paid until (null = no end, e.g. a plan set by the WCO team).
   endsAt    DateTime? @db.Timestamptz(3)
+  /// Payment gateway ("cakto") and its subscription id; null when set by the WCO team.
+  provider   String?
+  externalId String?
+  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// Payment gateway deliveries already handled (idempotency); no personal data, no payload.
+model BillingEvent {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  provider   String
+  /// Gateway order id + event name: the same delivery retried is handled once.
+  dedupKey   String
+  event      String
+  tenantId   String?  @db.Uuid
+  outcome    String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider, dedupKey])
+  @@index([tenantId, createdAt])
 }
 
 model Usage {

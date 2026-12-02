@@ -82,7 +82,7 @@ test("operator cannot see admin navigation", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Tenant e acesso" })).toHaveCount(0);
 });
 
-test("self-service signup creates a FREE account and guides to the WhatsApp connection", async ({ page }) => {
+test("self-service signup starts the free month and guides to the WhatsApp connection", async ({ page }) => {
   const email = `pw-${Date.now()}@example.test`;
   await page.goto("/login");
   await page.getByRole("link", { name: "Criar conta grátis" }).click();
@@ -95,8 +95,7 @@ test("self-service signup creates a FREE account and guides to the WhatsApp conn
   await page.waitForURL(/\/admin\/providers/);
   await expect(page.getByText("Conta criada. Próximo passo")).toBeVisible();
   await page.goto("/admin/billing");
-  await expect(page.getByText("Free (atual)")).toBeVisible();
-  await expect(page.getByText("0 de 1.000 eventos incluídos")).toBeVisible();
+  await expect(page.getByText(/Você está no mês grátis/)).toBeVisible();
 });
 
 test("only the Embedded Signup page may load Meta's SDK", async ({ page, request }) => {
@@ -217,4 +216,23 @@ test("Conversas: the company sees a customer's message and answers inside the WC
   await page.getByPlaceholder("Digite uma mensagem").fill(`Abrimos sim, das 9h às 13h! (${n})`);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.locator("p", { hasText: `Abrimos sim, das 9h às 13h! (${n})` })).toBeVisible();
+});
+
+test("a new account starts with a free month and sees the plans to subscribe", async ({ page }) => {
+  const email = `trial-${Date.now()}@example.test`;
+  await page.goto("/signup");
+  await page.getByLabel("Nome da empresa").fill("Empresa Teste Grátis");
+  await page.getByLabel("Seu nome").fill("Teste");
+  await page.getByLabel("E-mail de trabalho").fill(email);
+  await page.getByLabel("Senha").fill("senha-forte-123");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await page.waitForURL(/\/admin\/providers/);
+  await page.goto("/admin/billing");
+  await expect(page.getByText(/Você está no mês grátis: faltam 30 dias/)).toBeVisible();
+  for (const name of ["Empresa pequena", "Empresa média", "Empresa grande"]) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByText("R$ 199")).toBeVisible();
+  await expect(page.getByText("R$ 399")).toBeVisible();
+  // No Cakto links configured on this server: the buttons say so instead of opening a broken checkout.
+  await expect(page.getByRole("button", { name: "Pagamento em breve" }).first()).toBeDisabled();
 });

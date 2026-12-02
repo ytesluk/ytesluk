@@ -37,11 +37,13 @@ import { provisionTenant } from "./tenants";
 export const DEMO_PASSWORD = "wco-demo-2026!";
 export const DEMO_API_KEYS: Record<string, string> = { "loja-demo": "wco_demo_loja_dev_only_0000000000000000", acme: "wco_demo_acme_dev_only_0000000000000000" };
 
+/** Plans as sold (also in apps/web/components/landing/plans.ts): no message limit on any of them. */
+const NO_LIMIT = 1_000_000_000;
 const PLANS = [
-  { code: "FREE", name: "Free", monthlyFee: "0", includedIntents: 1_000 },
-  { code: "STARTER", name: "Starter", monthlyFee: "199", includedIntents: 50_000 },
-  { code: "PRO", name: "Pro", monthlyFee: "899", includedIntents: 500_000 },
-  { code: "ENTERPRISE", name: "Enterprise", monthlyFee: "0", includedIntents: 100_000_000 },
+  { code: "FREE", name: "Teste grátis", monthlyFee: "0", includedIntents: NO_LIMIT },
+  { code: "STARTER", name: "Pequena", monthlyFee: "199", includedIntents: NO_LIMIT },
+  { code: "PRO", name: "Média", monthlyFee: "399", includedIntents: NO_LIMIT },
+  { code: "ENTERPRISE", name: "Grande", monthlyFee: "0", includedIntents: NO_LIMIT },
 ] as const;
 
 export async function seedPricing(ctx: AppContext): Promise<void> {

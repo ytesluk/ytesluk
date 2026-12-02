@@ -14,6 +14,8 @@ export interface AppConfig {
   encryptionKey: Buffer;
   jwtSecret: string;
   hashPepper: string;
+  /** Cakto payment gateway (subscriptions of the WCO itself). */
+  cakto: { checkoutPequena?: string; checkoutMedia?: string; webhookSecret?: string };
   meta: {
     mock: boolean;
     appId?: string;
@@ -93,6 +95,11 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     encryptionKey,
     jwtSecret: jwtSecret as string,
     hashPepper: hashPepper as string,
+    cakto: {
+      checkoutPequena: env.CAKTO_CHECKOUT_PEQUENA,
+      checkoutMedia: env.CAKTO_CHECKOUT_MEDIA,
+      webhookSecret: secrets.get("CAKTO_WEBHOOK_SECRET"),
+    },
     meta: {
       mock: env.MOCK_WHATSAPP,
       appId: env.META_APP_ID,

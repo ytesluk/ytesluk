@@ -14,7 +14,7 @@ import type { AppContext } from "./context";
 import { loadConversationContext, markBusinessReply } from "./conversations";
 import { incrementQuota, incrementTier, loadCounters } from "./counters";
 import { recordDeliveryFailure } from "./deliverability";
-import { finopsBeforeDispatch } from "./finops-dispatch";
+import { finopsBeforeDispatch, type FinOpsGate } from "./finops-dispatch";
 import { costRows } from "./optimizer";
 import { toIntentRecord } from "./records";
 import { prioritizeForFreeEntryPoint } from "./routing";
@@ -115,7 +115,8 @@ export async function dispatchAttempt(ctx: AppContext, job: { tenantId: string; 
     // FinOps (packages/optimization/src/finops, wired in finops-dispatch.ts): the global deliverability
     // cache may hold this send back, and the template mirror pool may pick another approved variant.
     const serviceCost = kind === MessageKind.TEMPLATE ? Number(priceAt(rec, now, MessageKind.NON_TEMPLATE, BillingCategory.SERVICE, context, pricing, false).estimatedCost.toFixed(6)) : 0;
-    const gate = await finopsBeforeDispatch(ctx, {
+    // Savings paused (trial over, no paid plan): the FinOps engines are skipped, the message goes as asked.
+    const gate = !tenant.savingsActive ? ({ action: "SEND" } satisfies FinOpsGate as FinOpsGate) : await finopsBeforeDispatch(ctx, {
       tenantId: tenant.id,
       intentId: intent.id,
       recipient,

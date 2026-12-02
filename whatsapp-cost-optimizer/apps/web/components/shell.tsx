@@ -189,6 +189,7 @@ export function Shell({ me, apiDocsUrl, children }: { me: Me; mode: { mock: bool
             <LogOut className="size-3.5" aria-hidden /> Sair
           </button>
         </header>
+        <TrialBanner />
         <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-16 pt-4 sm:px-8">
           <ApiBase.Provider value={apiDocsUrl.replace(/\/api\/docs$/, "")}>{children}</ApiBase.Provider>
         </main>
@@ -248,5 +249,28 @@ function SavingsMeter() {
         </p>
       ) : null}
     </Link>
+  );
+}
+
+/**
+ * The free month ending (last 7 days), over, or a renewal not approved: one line on every page,
+ * linking to "Plano e uso". Nothing shows while the account is fine.
+ */
+function TrialBanner() {
+  const { data } = useApi<{ state: string; savingsActive: boolean; trialDaysLeft: number | null; subscription: { status: string } | null }>("billing/subscription", { refreshMs: 300_000 });
+  if (!data) return null;
+  let text: string | null = null;
+  if (data.state === "TRIAL" && data.trialDaysLeft !== null && data.trialDaysLeft <= 7)
+    text = data.trialDaysLeft === 0 ? "Seu mês grátis acaba hoje." : `Seu mês grátis acaba em ${data.trialDaysLeft} dia${data.trialDaysLeft === 1 ? "" : "s"}.`;
+  else if (!data.savingsActive) text = "A economia está pausada: seu mês grátis acabou. As mensagens continuam saindo normalmente.";
+  else if (data.subscription?.status === "PAST_DUE") text = "O pagamento da assinatura não foi aprovado.";
+  if (!text) return null;
+  return (
+    <div className={cx("flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-[13px]", data.savingsActive ? "bg-surface-2 text-ink" : "bg-[var(--warning)] text-[#14201b]")}>
+      <span>{text}</span>
+      <Link href="/admin/billing" className="font-semibold underline underline-offset-2">
+        {data.savingsActive ? "Ver planos" : "Escolher um plano"}
+      </Link>
+    </div>
   );
 }

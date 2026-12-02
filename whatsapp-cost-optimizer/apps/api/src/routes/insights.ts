@@ -24,6 +24,10 @@ import {
   sendInboxReply,
   setInboxEnabled,
   billingOverview,
+  CheckoutSchema,
+  ingestCaktoWebhook,
+  startCheckout,
+  subscriptionStatus,
   changeTenantPlan,
   ChangePlanSchema,
   finopsSummary,
@@ -109,4 +113,14 @@ export async function insightRoutes(app: FastifyInstance, ctx: AppContext) {
     return changeTenantPlan(ctx, a, z.string().uuid().parse((req.params as { id: string }).id), req.body);
   });
   app.get("/api/v1/billing", { schema: { tags: ["billing"], summary: "WCO subscription: plan, current-month usage and draft invoices (not WhatsApp charges)" }, preHandler: guard(ctx, Permission.ANALYTICS_READ) }, async (req) => billingOverview(ctx, actorOf(req).tenantId));
+  app.get("/api/v1/billing/subscription", { schema: { tags: ["billing"], summary: "Free trial / paid plan state and whether the savings are running" }, preHandler: guard(ctx, Permission.MESSAGES_READ) }, async (req) => subscriptionStatus(ctx, actorOf(req).tenantId));
+  app.post("/api/v1/billing/checkout", { schema: { tags: ["billing"], summary: "Cakto checkout link for a plan (Pequena or Média), tied to this account", body: doc(CheckoutSchema) }, preHandler: guard(ctx, Permission.TENANT_MANAGE) }, async (req) => startCheckout(ctx, actorOf(req), req.body));
+  // Cakto payment webhooks: signed (X-Cakto-Signature over the raw body), idempotent, never echo the payload.
+  app.post("/api/v1/billing/cakto", { schema: { tags: ["billing"], summary: "Cakto webhook receiver (payments and subscriptions)" }, config: { rateLimit: { max: 300, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const header = (name: string) => (typeof req.headers[name] === "string" ? (req.headers[name] as string) : undefined);
+    const raw = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+    const r = await ingestCaktoWebhook(ctx, { rawBody: raw, timestamp: header("x-cakto-timestamp"), signature: header("x-cakto-signature") });
+    if (r.status !== 200) return reply.status(r.status).send({ error: { code: r.status === 401 ? "INVALID_SIGNATURE" : r.status === 503 ? "NOT_CONFIGURED" : "INVALID_PAYLOAD", message: "rejected" } });
+    return reply.status(200).send({ received: true, handled: r.handled });
+  });
 }

@@ -1,116 +1,151 @@
 "use client";
 
-import { Badge, Card, ErrorBox, KeyValue, Loading, Notice, PageHeader, Table } from "@/components/ui";
-import { useApi } from "@/lib/api";
-import { dateTime, int, money, pct } from "@/lib/format";
+import { useState } from "react";
+import { Button, Card, ErrorBox, KeyValue, Loading, Notice, PageHeader } from "@/components/ui";
+import { PLANS, TRIAL_DAYS } from "@/components/landing/plans";
+import { ApiError, api, useApi } from "@/lib/api";
+import { int, money } from "@/lib/format";
 
-interface PlanRow {
-  code: string;
-  name: string;
-  monthlyFee: string | null;
-  savingsShare: string | null;
-  includedIntents: number | null;
-  currency: string | null;
+/** GET billing/subscription (packages/services/src/subscription.ts). */
+interface SubscriptionState {
+  plan: string;
+  savingsActive: boolean;
+  state: "TRIAL" | "TRIAL_ENDED" | "PAID" | "CONTRACT" | "LEGACY";
+  trialEndsAt: string | null;
+  trialDaysLeft: number | null;
+  subscription: { plan: string; status: string; endsAt: string | null; provider: string | null } | null;
+  checkout: { PEQUENA: boolean; MEDIA: boolean };
+  salesContactUrl: string | null;
 }
-interface Billing {
-  plan: PlanRow;
-  subscription: { status: string; startedAt: string; endsAt: string | null } | null;
-  usage: { periodKey: string; timezone: string; intents: number; messages: number; includedIntents: number | null; percentUsed: number | null };
-  plans: PlanRow[];
-  invoices: Array<{ id: string; periodKey: string; amount: string; currency: string; status: string; createdAt: string; snapshot: { usage?: { intents: number }; realizedMetaSavings?: string; overIncluded?: boolean } }>;
-  paymentGateway: string | null;
-  notes: string[];
+interface Usage {
+  usage: { periodKey: string; timezone: string; intents: number; messages: number };
 }
 
-/** Usage bar: one quantity, so a single accent fill on a neutral track; the number is always printed. */
-function UsageBar({ used, included }: { used: number; included: number }) {
-  const ratio = Math.min(used / included, 1);
-  return (
-    <div>
-      <div className="h-2.5 w-full overflow-hidden rounded-full bg-line" role="img" aria-label={`${int(used)} de ${int(included)} eventos`}>
-        <div className={used >= included ? "h-full rounded-full bg-warning" : "h-full rounded-full bg-accent"} style={{ width: `${Math.max(ratio * 100, used > 0 ? 1 : 0)}%` }} />
-      </div>
-      <p className="mt-2 text-sm text-ink-2">
-        <span className="font-semibold text-ink">{int(used)}</span> de {int(included)} eventos incluídos
-      </p>
-    </div>
-  );
+const PLAN_NAME: Record<string, string> = { FREE: "Mês grátis", STARTER: "Empresa pequena", PRO: "Empresa média", ENTERPRISE: "Empresa grande" };
+const CHECKOUT_KEY: Record<string, "PEQUENA" | "MEDIA"> = { STARTER: "PEQUENA", PRO: "MEDIA" };
+const day = (v: string) => new Date(v).toLocaleDateString("pt-BR");
+
+/** One line that says where the account stands, in the words the company uses. */
+function StatusNotice({ s }: { s: SubscriptionState }) {
+  const sub = s.subscription;
+  if (s.state === "TRIAL")
+    return (
+      <Notice tone="good">
+        <strong>
+          Você está no mês grátis: falta{s.trialDaysLeft === 1 ? "" : "m"} {s.trialDaysLeft} dia{s.trialDaysLeft === 1 ? "" : "s"}
+        </strong>
+        {s.trialEndsAt ? ` (até ${day(s.trialEndsAt)})` : ""}. Assine um plano antes de acabar para a economia não pausar.
+      </Notice>
+    );
+  if (s.state === "TRIAL_ENDED")
+    return (
+      <Notice tone="warning">
+        <strong>Seu mês grátis acabou e a economia está pausada.</strong> As mensagens continuam saindo normalmente. Escolha um plano para voltar a economizar.
+      </Notice>
+    );
+  if (s.state === "PAID" && sub?.status === "PAST_DUE")
+    return (
+      <Notice tone="warning">
+        <strong>O pagamento da assinatura não foi aprovado.</strong> A Cakto vai tentar de novo; confira a forma de pagamento. A economia segue ligada{sub.endsAt ? ` até ${day(sub.endsAt)}` : ""}.
+      </Notice>
+    );
+  if (s.state === "PAID" && sub?.status === "CANCELED")
+    return <Notice tone="warning">Assinatura cancelada. A economia segue ligada até {sub.endsAt ? day(sub.endsAt) : "o fim do período pago"}.</Notice>;
+  if (s.state === "PAID")
+    return (
+      <Notice tone="good">
+        <strong>Plano {PLAN_NAME[s.plan] ?? s.plan} ativo.</strong> A economia está ligada{sub?.endsAt ? `; próxima renovação até ${day(sub.endsAt)}` : ""}.
+      </Notice>
+    );
+  if (s.state === "CONTRACT") return <Notice tone="good">Plano Empresa grande, com condições combinadas com a equipe do WCO.</Notice>;
+  return <Notice>Plano atual: {PLAN_NAME[s.plan] ?? s.plan}.</Notice>;
 }
 
 export default function BillingPage() {
-  const { data, error, loading } = useApi<Billing>("billing");
-  const fee = (p: PlanRow) => (p.monthlyFee === null ? "—" : p.code === "ENTERPRISE" ? "sob consulta" : money(p.monthlyFee, p.currency ?? "BRL"));
+  const status = useApi<SubscriptionState>("billing/subscription");
+  const usage = useApi<Usage>("billing");
+  const me = useApi<{ actor: { role: string } }>("auth/me");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const owner = me.data?.actor.role === "OWNER";
+  const s = status.data;
+
+  const subscribe = async (plan: "PEQUENA" | "MEDIA") => {
+    setBusy(plan);
+    setError(null);
+    try {
+      const r = await api<{ url: string }>("billing/checkout", { body: { plan } });
+      window.location.href = r.url;
+    } catch (e) {
+      setError(e instanceof ApiError ? e : new ApiError(0, String(e)));
+      setBusy(null);
+    }
+  };
 
   return (
     <>
-      <PageHeader title="Plano e uso" description="Sua assinatura do WCO. As mensagens de WhatsApp são cobradas pela Meta diretamente na forma de pagamento da sua conta." />
-      {error ? <ErrorBox error={error} /> : null}
-      {loading && !data ? <Loading /> : null}
-      {data ? (
+      <PageHeader title="Plano e uso" description={`Sua assinatura do WCO. Toda conta começa com ${TRIAL_DAYS} dias grátis; as mensagens de WhatsApp continuam cobradas pela Meta, direto na sua conta.`} />
+      {status.error ? <ErrorBox error={status.error} /> : null}
+      {status.loading && !s ? <Loading /> : null}
+      {s ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <Card title="Plano atual">
+          <StatusNotice s={s} />
+
+          <Card title="Planos" subtitle="Sem limite de mensagens. Se tiver dúvida de qual escolher, a nossa equipe indica o plano certo para a sua operação.">
+            {error ? (
+              <div className="mb-4">
+                <ErrorBox error={error} title="Não foi possível abrir o pagamento" />
+              </div>
+            ) : null}
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {PLANS.map((p) => {
+                const key = CHECKOUT_KEY[p.code];
+                const current = s.state === "PAID" || s.state === "CONTRACT" ? s.plan === p.code : false;
+                return (
+                  <li key={p.code} className={`flex flex-col rounded-2xl border p-5 ${current ? "border-[var(--accent)] bg-surface" : "border-line bg-surface"}`}>
+                    <p className="font-display text-[18px] font-semibold text-ink">{p.name}</p>
+                    <p className="mt-2 flex items-baseline gap-1.5">
+                      <span className={p.fee === null ? "font-display text-[24px] font-semibold text-ink" : "figure text-[26px] font-semibold text-ink"}>{p.fee === null ? "Sob consulta" : money(p.fee, "BRL", 0)}</span>
+                      {p.fee ? <span className="text-sm text-muted">/mês</span> : null}
+                    </p>
+                    <p className="mt-2 flex-1 text-sm text-ink-2">{p.blurb}</p>
+                    <div className="mt-4">
+                      {current ? (
+                        <p className="text-sm font-medium text-accent">Seu plano atual</p>
+                      ) : key ? (
+                        owner ? (
+                          <Button variant="primary" className="w-full" loading={busy === key} disabled={!s.checkout[key] || !!busy} onClick={() => void subscribe(key)}>
+                            {s.checkout[key] ? "Assinar" : "Pagamento em breve"}
+                          </Button>
+                        ) : (
+                          <p className="text-sm text-muted">Peça ao dono da conta para assinar.</p>
+                        )
+                      ) : s.salesContactUrl ? (
+                        <a href={s.salesContactUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-rule bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-2">
+                          Falar com a gente
+                        </a>
+                      ) : (
+                        <p className="text-sm text-muted">Fale com a equipe do WCO.</p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-4 text-xs text-muted">O pagamento é feito na Cakto (cartão, Pix ou boleto). Assim que ele for aprovado, o plano é ativado sozinho aqui.</p>
+          </Card>
+
+          {usage.data ? (
+            <Card title={`Uso em ${usage.data.usage.periodKey}`} subtitle={`Mês civil no fuso ${usage.data.usage.timezone}.`}>
               <KeyValue
-                cols={1}
                 items={[
-                  ["Plano", <Badge key="p" tone="good">{data.plan.name}</Badge>],
-                  ["Mensalidade", fee(data.plan)],
-                  ["Eventos incluídos/mês", data.plan.includedIntents === null ? "—" : int(data.plan.includedIntents)],
-                  ["Assinatura", data.subscription ? `${data.subscription.status === "ACTIVE" ? "ativa" : data.subscription.status} desde ${dateTime(data.subscription.startedAt)}` : "—"],
+                  ["Pedidos de envio recebidos", int(usage.data.usage.intents)],
+                  ["Mensagens enviadas", int(usage.data.usage.messages)],
+                  ["Economia", s.savingsActive ? "ligada" : "pausada"],
                 ]}
               />
             </Card>
-            <Card title={`Uso em ${data.usage.periodKey}`} subtitle={`Mês civil no fuso ${data.usage.timezone}.`} className="xl:col-span-2">
-              {data.usage.includedIntents ? <UsageBar used={data.usage.intents} included={data.usage.includedIntents} /> : null}
-              <div className="mt-4">
-                <KeyValue
-                  items={[
-                    ["Eventos recebidos", int(data.usage.intents)],
-                    ["Mensagens enviadas", int(data.usage.messages)],
-                    ["Uso do plano", data.usage.percentUsed === null ? "—" : pct(data.usage.percentUsed)],
-                    ["Excedente", data.usage.includedIntents && data.usage.intents > data.usage.includedIntents ? int(data.usage.intents - data.usage.includedIntents) : "nenhum"],
-                  ]}
-                />
-              </div>
-              <div className="mt-4 space-y-2">
-                {data.notes.map((n) => (
-                  <Notice key={n}>{n}</Notice>
-                ))}
-              </div>
-            </Card>
-          </div>
-
-          <Card title="Planos" subtitle="Mudança de plano é feita pela equipe do WCO enquanto não há cobrança online integrada.">
-            <Table
-              rows={data.plans}
-              rowKey={(p) => p.code}
-              columns={[
-                { key: "name", header: "Plano", render: (p) => (p.code === data.plan.code ? <span className="font-semibold text-ink">{p.name} (atual)</span> : p.name) },
-                { key: "fee", header: "Mensalidade", align: "right", render: fee },
-                { key: "inc", header: "Eventos incluídos/mês", align: "right", render: (p) => (p.includedIntents === null ? "—" : int(p.includedIntents)) },
-              ]}
-            />
-          </Card>
-
-          <Card title="Faturas" subtitle="Rascunhos gerados no fechamento de cada mês. Uma fatura gerada não é recalculada.">
-            {!data.paymentGateway ? (
-              <div className="mb-3">
-                <Notice tone="warning">Cobrança online ainda não integrada: as faturas ficam como rascunho (DRAFT).</Notice>
-              </div>
-            ) : null}
-            <Table
-              rows={data.invoices}
-              rowKey={(i) => i.id}
-              empty="Nenhuma fatura ainda: a primeira é gerada quando o mês atual fechar."
-              columns={[
-                { key: "period", header: "Mês", render: (i) => i.periodKey },
-                { key: "intents", header: "Eventos", align: "right", render: (i) => int(i.snapshot.usage?.intents ?? 0) },
-                { key: "amount", header: "Valor", align: "right", render: (i) => money(i.amount, i.currency) },
-                { key: "status", header: "Situação", render: (i) => <Badge tone={i.status === "PAID" ? "good" : "neutral"}>{i.status === "DRAFT" ? "rascunho" : i.status}</Badge> },
-                { key: "created", header: "Gerada em", render: (i) => dateTime(i.createdAt) },
-              ]}
-            />
-          </Card>
+          ) : null}
         </div>
       ) : null}
     </>

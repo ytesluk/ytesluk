@@ -97,10 +97,12 @@ export async function createIntent(
       throw Errors.validation(`No template given and no default template configured for event type "${input.eventType}"`);
     }
     if (input.followUp && messageKind !== MessageKind.TEMPLATE) throw Errors.validation("followUp only applies to template messages (it is what was kept out of the template)");
-    const allowDedup = input.optimization?.allowDeduplication ?? policy.allowDeduplication;
-    const allowAgg = input.optimization?.allowAggregation ?? policy.allowAggregation;
-    const allowSup = input.optimization?.allowSupersession ?? policy.allowSupersession;
-    const maxDelay = input.maxDelaySeconds ?? policy.maxDelaySeconds;
+    // Savings paused (trial over, no paid plan): no request can switch an engine back on.
+    const on = tenant.savingsActive;
+    const allowDedup = on && (input.optimization?.allowDeduplication ?? policy.allowDeduplication);
+    const allowAgg = on && (input.optimization?.allowAggregation ?? policy.allowAggregation);
+    const allowSup = on && (input.optimization?.allowSupersession ?? policy.allowSupersession);
+    const maxDelay = on ? (input.maxDelaySeconds ?? policy.maxDelaySeconds) : 0;
     const earliest = input.earliestSendAt && input.earliestSendAt > now ? input.earliestSendAt : now;
     const preferred = input.preferredSendAt && input.preferredSendAt > earliest ? input.preferredSendAt : earliest;
     const g = groupKey(tenant.id, phone.id, p.hash, input.entityId ?? null);
@@ -129,7 +131,7 @@ export async function createIntent(
           earliestSendAt: earliest,
           preferredSendAt: preferred,
           deadlineAt: addSeconds(preferred, maxDelay),
-          mustSendImmediately: input.mustSendImmediately ?? false,
+          mustSendImmediately: on ? (input.mustSendImmediately ?? false) : true,
           allowDeduplication: allowDedup,
           allowAggregation: allowAgg,
           allowSupersession: allowSup,

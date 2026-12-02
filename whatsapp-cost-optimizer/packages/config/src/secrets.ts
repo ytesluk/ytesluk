@@ -28,7 +28,8 @@ export type SecretName =
   | "META_APP_SECRET"
   | "META_ACCESS_TOKEN"
   | "META_WEBHOOK_VERIFY_TOKEN"
-  | "AI_ASSISTANT_API_KEY";
+  | "AI_ASSISTANT_API_KEY"
+  | "CAKTO_WEBHOOK_SECRET";
 
 export interface SecretBackend {
   get(name: SecretName): string | undefined;

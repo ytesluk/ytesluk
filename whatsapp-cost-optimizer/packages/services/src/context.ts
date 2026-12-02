@@ -3,11 +3,12 @@ import { loadConfig, type AppConfig } from "@wco/config";
 import { getDb, loadPolicyDefinitions, loadRateCatalog, type Db } from "@wco/database";
 import { BillingCategory, type Role } from "@wco/domain";
 import { getLogger, metrics, type Logger } from "@wco/logging";
-import { DEFAULT_OPTIMIZATION_POLICIES, DEFAULT_RULESET, PolicyEngine, type OptimizationPolicyConfig, type RuleSet } from "@wco/policy";
+import { DEFAULT_OPTIMIZATION_POLICIES, DEFAULT_POLICY, DEFAULT_RULESET, PolicyEngine, type OptimizationPolicyConfig, type RuleSet } from "@wco/policy";
 import { CostEngine, PolicyRegistry, setUnknownPricingHook } from "@wco/pricing";
 import type { TemplateInfo } from "@wco/optimization";
 import { MetaCloudApiProvider, MockWhatsAppProvider, templateFreeFormShape, type TemplateComponent, type WhatsAppProvider } from "@wco/whatsapp";
 import { createQueues, createRedis, QUEUE, type Queues } from "./queues";
+import { savingsActive } from "./entitlement";
 import { Vault } from "./vault";
 
 export const CHANNEL_PRICING = "wco:pricing:changed";
@@ -103,11 +104,24 @@ export interface TenantConfig {
   defaultCurrency: string;
   defaultTimezone: string;
   policies: OptimizationPolicyConfig[];
+  /** Trial running or plan paid (subscription.ts). Off = messages go out as asked, no savings engine. */
+  savingsActive: boolean;
   rules: PolicyEngine;
   ruleSet: RuleSet;
   templates: Map<string, TemplateConfig>;
   phones: PhoneConfig[];
   wabas: Map<string, WabaConfig>;
+}
+
+/**
+ * Savings paused (trial over without a paid plan): the same events, each sent as asked, right away,
+ * with no joining, replacing, dropping of repeats or sending as a conversation.
+ */
+function savingsPolicies(active: boolean, policies: OptimizationPolicyConfig[]): OptimizationPolicyConfig[] {
+  if (active) return policies;
+  const off = (p: OptimizationPolicyConfig): OptimizationPolicyConfig => ({ ...p, maxDelaySeconds: 0, debounceSeconds: 0, allowAggregation: false, allowSupersession: false, allowDeduplication: false, allowFreeFormInWindow: false, allowMarketingFreeFormInWindow: false, consolidationTemplate: null });
+  const list = policies.map(off);
+  return list.some((p) => p.eventType === "*") ? list : [...list, off(DEFAULT_POLICY)];
 }
 
 /** Business configuration and template metadata are cacheable; permissions/security state are NOT (spec §54). */
@@ -127,7 +141,7 @@ export class TenantConfigCache {
     const hit = this.cache.get(tenantId);
     if (hit && Date.now() - hit.at < this.ttlMs) return hit.cfg;
     const [tenant, policies, ruleSet, templates, phones, wabas, hooks] = await Promise.all([
-      this.db.tenant.findUniqueOrThrow({ where: { id: tenantId } }),
+      this.db.tenant.findUniqueOrThrow({ where: { id: tenantId }, include: { subscription: true } }),
       this.db.optimizationPolicy.findMany({ where: { tenantId } }),
       this.db.policyRuleSet.findFirst({ where: { tenantId, active: true }, orderBy: { updatedAt: "desc" } }),
       this.db.template.findMany({ where: { tenantId } }),
@@ -148,7 +162,8 @@ export class TenantConfigCache {
       eventWebhookUrls: hooks.filter((h) => h.kind === "EVENTS"),
       defaultCurrency: tenant.defaultCurrency,
       defaultTimezone: tenant.defaultTimezone,
-      policies: withBuiltInDefaults(
+      savingsActive: savingsActive(tenant, tenant.subscription, new Date()),
+      policies: savingsPolicies(savingsActive(tenant, tenant.subscription, new Date()), withBuiltInDefaults(
         policies.map((p) => ({
             eventType: p.eventType,
             maxDelaySeconds: p.maxDelaySeconds,
@@ -170,7 +185,7 @@ export class TenantConfigCache {
             maxConsolidatedItems: p.maxConsolidatedItems,
             enabled: p.enabled,
           })),
-      ),
+      )),
       rules: new PolicyEngine(rs),
       ruleSet: rs,
       templates: new Map(

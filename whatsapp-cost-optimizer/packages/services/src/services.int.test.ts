@@ -218,7 +218,7 @@ describe("SaaS plan usage and invoices", () => {
     expect(first.created).toBeGreaterThan(0);
     const invoice = await ctx.db.invoice.findUniqueOrThrow({ where: { tenantId_periodKey: { tenantId: demo.tenantId, periodKey: overview.usage.periodKey } } });
     expect(invoice.status).toBe("DRAFT");
-    expect(invoice.amount.toString()).toBe("899");
+    expect(invoice.amount.toString()).toBe("399");
     expect(invoice.snapshot).toMatchObject({ usage: { intents: overview.usage.intents }, plan: { code: "PRO" } });
     const again = await closeBillingPeriod(ctx, nextMonth);
     expect(again.created).toBe(0);
