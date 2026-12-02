@@ -61,6 +61,51 @@ function StatusNotice({ s }: { s: SubscriptionState }) {
   return <Notice>Plano atual: {PLAN_NAME[s.plan] ?? s.plan}.</Notice>;
 }
 
+function Price({ fee }: { fee: number | null }) {
+  return (
+    <p className="mt-2 flex items-baseline gap-1.5">
+      <span className={fee === null ? "font-display text-[24px] font-semibold text-ink" : "figure text-[26px] font-semibold text-ink"}>{fee === null ? "Sob consulta" : money(fee, "BRL", 0)}</span>
+      {fee ? <span className="text-sm text-muted">/mês</span> : null}
+    </p>
+  );
+}
+
+/** The plan the company chose, with what it means for the account right now. */
+function CurrentPlan({ s }: { s: SubscriptionState }) {
+  const plan = PLANS.find((p) => p.code === s.plan);
+  if (!plan) return null;
+  const sub = s.subscription;
+  const status =
+    s.state === "CONTRACT"
+      ? "Condições combinadas com a equipe do WCO"
+      : sub?.status === "PAST_DUE"
+        ? "Pagamento pendente"
+        : sub?.status === "CANCELED"
+          ? "Cancelado, ativo até o fim do período pago"
+          : "Ativo";
+  const items: [string, string][] = [
+    ["Situação", status],
+    ["Economia", s.savingsActive ? "ligada" : "pausada"],
+  ];
+  if (sub?.endsAt && s.state === "PAID") items.push([sub.status === "CANCELED" ? "Ativo até" : "Próxima renovação", day(sub.endsAt)]);
+  return (
+    <Card title="Seu plano" subtitle="O plano que a sua empresa escolheu.">
+      <div className="flex flex-col gap-6 md:flex-row md:items-start">
+        <div className="rounded-2xl border border-[var(--accent)] bg-surface p-5 md:w-[320px]">
+          <p className="text-xs font-medium uppercase tracking-wide text-accent">Plano atual</p>
+          <p className="mt-1 font-display text-[20px] font-semibold text-ink">{plan.name}</p>
+          <Price fee={plan.fee} />
+          <p className="mt-2 text-sm text-ink-2">{plan.blurb}</p>
+        </div>
+        <div className="flex-1">
+          <KeyValue items={items} cols={1} />
+          {s.state === "PAID" ? <p className="mt-4 text-xs text-muted">A cobrança é feita pela Cakto. Recibos e a forma de pagamento ficam no e-mail da compra.</p> : null}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export default function BillingPage() {
   const status = useApi<SubscriptionState>("billing/subscription");
   const usage = useApi<Usage>("billing");
@@ -69,6 +114,9 @@ export default function BillingPage() {
   const [error, setError] = useState<ApiError | null>(null);
   const owner = me.data?.actor.role === "OWNER";
   const s = status.data;
+  /** The company already chose a plan (paid on Cakto or agreed with the team): show it first, not as one more offer. */
+  const hasPlan = !!s && (s.state === "PAID" || s.state === "CONTRACT") && PLANS.some((p) => p.code === s.plan);
+  const others = hasPlan ? PLANS.filter((p) => p.code !== s!.plan) : PLANS;
 
   const subscribe = async (plan: "PEQUENA" | "MEDIA") => {
     setBusy(plan);
@@ -91,48 +139,51 @@ export default function BillingPage() {
         <div className="space-y-6">
           <StatusNotice s={s} />
 
-          <Card title="Planos" subtitle="Sem limite de mensagens. Se tiver dúvida de qual escolher, a nossa equipe indica o plano certo para a sua operação.">
+          {hasPlan ? <CurrentPlan s={s} /> : null}
+
+          <Card
+            title={hasPlan ? "Outros planos" : "Planos"}
+            subtitle={
+              hasPlan
+                ? "Para trocar de plano, fale com a gente: ajustamos a assinatura sem cobrar duas vezes."
+                : "Sem limite de mensagens. Se tiver dúvida de qual escolher, a nossa equipe indica o plano certo para a sua operação."
+            }
+          >
             {error ? (
               <div className="mb-4">
                 <ErrorBox error={error} title="Não foi possível abrir o pagamento" />
               </div>
             ) : null}
-            <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {PLANS.map((p) => {
+            <ul className={`grid grid-cols-1 gap-4 ${others.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+              {others.map((p) => {
                 const key = CHECKOUT_KEY[p.code];
-                const current = s.state === "PAID" || s.state === "CONTRACT" ? s.plan === p.code : false;
                 return (
-                  <li key={p.code} className={`flex flex-col rounded-2xl border p-5 ${current ? "border-[var(--accent)] bg-surface" : "border-line bg-surface"}`}>
+                  <li key={p.code} className="flex flex-col rounded-2xl border border-line bg-surface p-5">
                     <p className="font-display text-[18px] font-semibold text-ink">{p.name}</p>
-                    <p className="mt-2 flex items-baseline gap-1.5">
-                      <span className={p.fee === null ? "font-display text-[24px] font-semibold text-ink" : "figure text-[26px] font-semibold text-ink"}>{p.fee === null ? "Sob consulta" : money(p.fee, "BRL", 0)}</span>
-                      {p.fee ? <span className="text-sm text-muted">/mês</span> : null}
-                    </p>
+                    <Price fee={p.fee} />
                     <p className="mt-2 flex-1 text-sm text-ink-2">{p.blurb}</p>
                     <div className="mt-4">
-                      {current ? (
-                        <p className="text-sm font-medium text-accent">Seu plano atual</p>
-                      ) : key ? (
-                        owner ? (
-                          <Button variant="primary" className="w-full" loading={busy === key} disabled={!s.checkout[key] || !!busy} onClick={() => void subscribe(key)}>
-                            {s.checkout[key] ? "Assinar" : "Pagamento em breve"}
-                          </Button>
+                      {hasPlan || !key ? (
+                        s.salesContactUrl ? (
+                          <a href={s.salesContactUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-rule bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-2">
+                            {hasPlan ? "Trocar para este plano" : "Falar com a gente"}
+                          </a>
                         ) : (
-                          <p className="text-sm text-muted">Peça ao dono da conta para assinar.</p>
+                          <p className="text-sm text-muted">Fale com a equipe do WCO.</p>
                         )
-                      ) : s.salesContactUrl ? (
-                        <a href={s.salesContactUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-rule bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-2">
-                          Falar com a gente
-                        </a>
+                      ) : owner ? (
+                        <Button variant="primary" className="w-full" loading={busy === key} disabled={!s.checkout[key] || !!busy} onClick={() => void subscribe(key)}>
+                          {s.checkout[key] ? "Assinar" : "Pagamento em breve"}
+                        </Button>
                       ) : (
-                        <p className="text-sm text-muted">Fale com a equipe do WCO.</p>
+                        <p className="text-sm text-muted">Peça ao dono da conta para assinar.</p>
                       )}
                     </div>
                   </li>
                 );
               })}
             </ul>
-            <p className="mt-4 text-xs text-muted">O pagamento é feito na Cakto (cartão, Pix ou boleto). Assim que ele for aprovado, o plano é ativado sozinho aqui.</p>
+            {hasPlan ? null : <p className="mt-4 text-xs text-muted">O pagamento é feito na Cakto (cartão, Pix ou boleto). Assim que ele for aprovado, o plano é ativado sozinho aqui.</p>}
           </Card>
 
           {usage.data ? (
