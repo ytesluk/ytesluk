@@ -124,13 +124,25 @@ if [ "$novo" = 1 ]; then
   [[ "$admin" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || erro "E-mail inválido."
 
   echo
-  echo "App da Meta (developers.facebook.com › seu app › Configurações do app › Básico):"
+  echo "App da Meta (developers.facebook.com › seu app › Configurações do app › Básico)."
+  echo "Ainda não tem? Aperte Enter: o site sobe e a Meta fica para depois (rode este instalador de novo)."
   pergunta "  ID do app" "$(valor META_APP_ID)"
   meta_app_id="$RESPOSTA"
-  [[ "$meta_app_id" =~ ^[0-9]{5,}$ ]] || erro "O ID do app da Meta tem só números."
-  segredo "  Chave secreta do app (App Secret; Enter mantém a atual)"
-  meta_secret="${RESPOSTA:-$(valor META_APP_SECRET)}"
-  [[ "$meta_secret" =~ ^[A-Za-z0-9]{16,}$ ]] || erro "Chave secreta do app vazia ou inválida."
+  if [ -z "$meta_app_id" ]; then
+    # Sem app ainda: a chave vira um valor aleatório que ninguém conhece, então o WCO recusa qualquer
+    # aviso "da Meta" até a chave verdadeira ser informada. O resto do site funciona normalmente.
+    meta_pendente='true'
+    meta_secret="pendente$(aleatorio 24)"
+    aviso "Meta para depois: as empresas ainda não conseguem conectar o WhatsApp de verdade."
+  else
+    meta_pendente='false'
+    [[ "$meta_app_id" =~ ^[0-9]{5,}$ ]] || erro "O ID do app da Meta tem só números."
+    atual="$(valor META_APP_SECRET)"
+    [ "$(valor META_PENDENTE)" = "true" ] && atual=""
+    segredo "  Chave secreta do app (App Secret${atual:+; Enter mantém a atual})"
+    meta_secret="${RESPOSTA:-$atual}"
+    [[ "$meta_secret" =~ ^[A-Za-z0-9]{16,}$ ]] || erro "Chave secreta do app vazia ou inválida."
+  fi
 
   echo
   echo "Cakto (opcional agora; sem isso os botões mostram 'Pagamento em breve'). Enter para pular."
@@ -178,6 +190,7 @@ FINOPS_GLOBAL_SALT='$(manter FINOPS_GLOBAL_SALT "$(aleatorio 32)")'
 METRICS_TOKEN='$(manter METRICS_TOKEN "$(aleatorio 24)")'
 MOCK_WHATSAPP='false'
 META_GRAPH_API_VERSION='$(manter META_GRAPH_API_VERSION v26.0)'
+META_PENDENTE='$meta_pendente'
 META_APP_ID='$meta_app_id'
 META_APP_SECRET='$meta_secret'
 META_WEBHOOK_VERIFY_TOKEN='$(manter META_WEBHOOK_VERIFY_TOKEN "$(aleatorio 24)")'
@@ -251,6 +264,7 @@ cat <<EOF
  Login do administrador: $admin  (menu "Plataforma (interno)")
  Clientes se cadastram em: https://$dominio/signup
 
+$( [ "$(valor META_PENDENTE)" = "true" ] && printf '%s\n' " ⚠ Meta ainda não configurada. Quando tiver o ID e a chave do app, rode de novo:" "     sudo bash ~/instalar.sh   (responda n em 'usar a mesma configuração')" "" || true)
  Falta configurar fora daqui (docs/SERVIDOR.md, passo 5):
   • Meta (developers.facebook.com › seu app › WhatsApp › Configuração › Webhook):
       URL de retorno:        https://$dominio/api/v1/webhooks/meta
