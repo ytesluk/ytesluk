@@ -264,7 +264,7 @@ cat <<EOF
  Login do administrador: $admin  (menu "Plataforma (interno)")
  Clientes se cadastram em: https://$dominio/signup
 
-$( [ "$(valor META_PENDENTE)" = "true" ] && printf '%s\n' " ⚠ Meta ainda não configurada. Quando tiver o ID e a chave do app, rode de novo:" "     sudo bash ~/instalar.sh   (responda n em 'usar a mesma configuração')" "" || true)
+$( [ "$(valor META_PENDENTE)" = "true" ] && printf '%s\n' " ⚠ Meta ainda não configurada. Quando tiver o ID e a chave do app, rode de novo:" "     sudo bash $APP_DIR/infra/servidor/instalar.sh   (responda n em 'usar a mesma configuração')" "" || true)
  Falta configurar fora daqui (docs/SERVIDOR.md, passo 5):
   • Meta (developers.facebook.com › seu app › WhatsApp › Configuração › Webhook):
       URL de retorno:        https://$dominio/api/v1/webhooks/meta
