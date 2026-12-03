@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# WCO — instala e põe no ar num servidor novo (Ubuntu 22.04 ou 24.04), com HTTPS no seu domínio.
+# WCO — instala e põe no ar num servidor novo (Ubuntu 22.04 ou 24.04, Intel/AMD ou ARM, inclusive
+# Oracle Cloud Always Free), com HTTPS no seu domínio.
 # Passo a passo completo: docs/SERVIDOR.md
 #
 #   curl -fsSL https://raw.githubusercontent.com/ytesluk/ytesluk/claude/whatsapp-cost-optimizer-pyd4uw/whatsapp-cost-optimizer/infra/servidor/instalar.sh -o instalar.sh
@@ -52,7 +53,8 @@ aleatorio() { openssl rand -hex "$1"; }
 titulo "1/5 Preparando o servidor"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq git curl openssl ca-certificates ufw dnsutils >/dev/null
+apt-get install -y -qq git curl openssl ca-certificates dnsutils >/dev/null
+grep -qi oracle /sys/class/dmi/id/chassis_asset_tag 2>/dev/null || apt-get install -y -qq ufw >/dev/null
 if ! command -v docker >/dev/null 2>&1; then
   # Script oficial da Docker (docs.docker.com/engine/install/ubuntu, "convenience script").
   curl -fsSL https://get.docker.com | sh >/dev/null
@@ -69,12 +71,31 @@ if [ "$mem_mb" -lt 6000 ] && [ "$(swapon --show | wc -l)" -eq 0 ]; then
   ok "Memória de troca de 4 GB criada (o servidor tem ${mem_mb} MB de RAM)"
 fi
 
-# Nunca trancar o SSH: libera a porta em que ele está de fato (22 ou outra).
-ufw allow OpenSSH >/dev/null
-for p in $(sshd -T 2>/dev/null | awk '/^port /{print $2}'); do ufw allow "$p/tcp" >/dev/null; done
-ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
-ufw --force enable >/dev/null
-ok "Firewall ligado: só SSH, 80 e 443 abertos"
+# Oracle Cloud: a imagem Ubuntu da Oracle já vem com um firewall (iptables) que bloqueia tudo menos o
+# SSH, e a Oracle pede para não usar o ufw nela. Lá só abrimos 80 e 443 nesse firewall; o resto
+# continua bloqueado. Também é preciso liberar 80 e 443 na "Security List" do painel (docs/SERVIDOR.md).
+if grep -qi oracle /sys/class/dmi/id/chassis_asset_tag 2>/dev/null || grep -q 'icmp-host-prohibited' /etc/iptables/rules.v4 2>/dev/null; then
+  # Agora (antes da regra REJECT da Oracle)…
+  for regra in "-p tcp -m state --state NEW -m tcp --dport 80 -j ACCEPT" \
+               "-p tcp -m state --state NEW -m tcp --dport 443 -j ACCEPT" \
+               "-p udp -m udp --dport 443 -j ACCEPT"; do
+    # shellcheck disable=SC2086
+    iptables -C INPUT $regra 2>/dev/null || iptables -I INPUT "$(iptables -L INPUT --line-numbers | awk '/REJECT/ {print $1; exit}')" $regra
+    # …e depois de reiniciar: a mesma regra no arquivo que a Oracle carrega no boot, logo após a do SSH
+    # (só essas linhas; as regras do Docker não vão para o arquivo).
+    if [ -f /etc/iptables/rules.v4 ] && ! grep -qF -- "-A INPUT $regra" /etc/iptables/rules.v4; then
+      sed -i "/--dport 22 -j ACCEPT/a -A INPUT $regra" /etc/iptables/rules.v4
+    fi
+  done
+  ok "Firewall da Oracle: 80 e 443 liberados (o resto segue bloqueado, menos o SSH)"
+else
+  # Nunca trancar o SSH: libera a porta em que ele está de fato (22 ou outra).
+  ufw allow OpenSSH >/dev/null
+  for p in $(sshd -T 2>/dev/null | awk '/^port /{print $2}'); do ufw allow "$p/tcp" >/dev/null; done
+  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 443/udp >/dev/null
+  ufw --force enable >/dev/null
+  ok "Firewall ligado: só SSH, 80 e 443 abertos"
+fi
 
 titulo "2/5 Baixando o WCO"
 if [ -d "$BASE_DIR/.git" ]; then

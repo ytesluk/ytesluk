@@ -13,10 +13,36 @@ Tempo: cerca de 1 hora, quase toda esperando (DNS e a primeira montagem).
 
 ## 2. Contratar o servidor (VPS)
 
-Escolha um servidor com **Ubuntu 24.04** (ou 22.04), **4 GB de RAM** ou mais, 2 vCPUs e 40 GB de disco.
+Escolha um servidor com **Ubuntu 24.04** (ou 22.04), **4 GB de RAM** ou mais, 2 vCPUs e 40 GB de disco
+(Intel/AMD ou ARM).
 Exemplos: Hetzner (CX22/CPX21), Contabo, Hostinger VPS (KVM 2), DigitalOcean, Magalu Cloud.
 
 Anote o **IP público** do servidor e a senha (ou chave SSH) do usuário `root`.
+
+### Opção grátis: Oracle Cloud Always Free
+
+1. Crie a conta em [oracle.com/cloud/free](https://www.oracle.com/cloud/free/) (pede cartão só para
+   verificar). **Home Region:** Brazil East (São Paulo) — não dá para trocar depois.
+2. **Compute › Instances › Create instance**:
+   - **Image:** Canonical Ubuntu 24.04 (a normal, não a "Minimal").
+   - **Shape:** Ampere › **VM.Standard.A1.Flex**, 2 OCPUs e 12 GB de memória (dentro do grátis:
+     até 4 OCPUs e 24 GB no total). Se aparecer "Out of capacity", tente outro *Availability domain*
+     ou mais tarde.
+   - **Networking:** deixe criar a VCN nova e marque **Assign a public IPv4 address**.
+   - **Add SSH keys:** *Generate a key pair for me* e **baixe a chave privada** (arquivo `.key`).
+   - **Boot volume:** 50 GB está bom (o grátis vai até 200 GB no total).
+3. Liberar o site na rede da Oracle: na instância, clique na **Subnet** › **Security Lists** ›
+   *Default Security List* › **Add Ingress Rules**:
+   - Source CIDR `0.0.0.0/0`, IP Protocol **TCP**, Destination Port Range **80,443**.
+   (O firewall dentro do servidor o instalador abre sozinho.)
+4. Opcional, mas recomendado: em **Billing › Upgrade and Manage Payment**, mude para
+   **Pay As You Go**. Continua sem custo dentro do limite grátis e a Oracle deixa de desligar
+   instâncias grátis com pouco uso.
+5. Entrar pelo Windows (PowerShell), com a chave baixada:
+   ```powershell
+   ssh -i C:\Users\SEU_USUARIO\Downloads\ssh-key.key ubuntu@IP_DO_SERVIDOR
+   ```
+   Na Oracle o usuário é `ubuntu` (não `root`); por isso o instalador roda com `sudo`.
 
 ## 3. Apontar o domínio para o servidor (DNS)
 
