@@ -1,0 +1,31 @@
+# WCO em produção: o Caddy recebe tudo na porta 443 (HTTPS), pede e renova sozinho o certificado
+# (Let's Encrypt) para o domínio em WCO_DOMINIO e repassa para dentro:
+#   /api/*  → API (sistemas das empresas, webhooks da Meta e da Cakto, documentação em /api/docs)
+#   o resto → site e painel (Next.js)
+# Banco, Redis, API e site não ficam expostos na internet; só o Caddy (portas 80 e 443).
+{
+	email {$WCO_EMAIL_CERTIFICADO}
+}
+
+{$WCO_DOMINIO} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+# www.seudominio → seudominio (o certificado do www só sai se o DNS do www também apontar para o servidor)
+www.{$WCO_DOMINIO} {
+	redir https://{$WCO_DOMINIO}{uri} permanent
+}

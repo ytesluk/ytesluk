@@ -282,6 +282,8 @@ export default function ProvidersPage() {
               {manual.error ? <div className="mt-3"><ErrorBox error={manual.error} title="Conexão recusada" /></div> : null}
             </div>
 
+            {/* The simulated account does not exist in production (the API refuses it there). */}
+            {data.appMode !== "production" ? (
             <div className="border-t border-dashed border-rule pt-4">
               <p className="text-sm font-medium text-ink">Conta de teste</p>
               <p className="mt-1 text-xs leading-relaxed text-muted">Simula o WhatsApp para você conhecer o sistema. Nenhuma mensagem de verdade é enviada.</p>
@@ -293,6 +295,7 @@ export default function ProvidersPage() {
               {mock.done ? <div className="mt-3"><Notice tone="good">{mock.done}</Notice></div> : null}
               {mock.error ? <div className="mt-3"><ErrorBox error={mock.error} /></div> : null}
             </div>
+            ) : null}
           </More>
 
           <Card>

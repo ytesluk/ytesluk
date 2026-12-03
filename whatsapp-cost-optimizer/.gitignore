@@ -21,3 +21,7 @@ infra/docker/secrets/
 dump.rdb
 # credenciais locais do assistente de teste com a Meta
 .wco-teste.json
+
+# Servidor de produção (infra/servidor): configuração com senhas e backups do banco
+.env.producao
+backups/

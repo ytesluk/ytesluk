@@ -38,6 +38,7 @@
     "teste-numero": "node scripts/test-number.mjs",
     "configurar-teste": "node scripts/configurar-teste.mjs",
     "configurar-cakto": "node scripts/configurar-cakto.mjs",
+    "criar-admin": "tsx scripts/criar-admin.ts",
     "generate": "tsx scripts/generate-datasets.ts",
     "research": "tsx scripts/research.ts",
     "smoke": "tsx scripts/smoke.ts"

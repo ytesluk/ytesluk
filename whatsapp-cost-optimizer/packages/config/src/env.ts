@@ -35,6 +35,8 @@ export const EnvSchema = z.object({
   JWT_TTL_SECONDS: z.coerce.number().int().positive().default(8 * 3600),
   /** Self-service account creation (SaaS). Turn off for invite-only deployments. */
   SIGNUP_ENABLED: bool(true),
+  /** Production: also serve the interactive API docs at /api/docs (the OpenAPI JSON is always served). */
+  API_DOCS_PUBLIC: bool(false),
   /** Version of the terms of use / privacy notice a new account accepts (recorded in the audit log). */
   TERMS_VERSION: z.string().default("2026-10"),
   /** Free trial of a new account, in days; when it ends without a subscription the savings pause. */

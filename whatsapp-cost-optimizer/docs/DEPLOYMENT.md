@@ -1,5 +1,8 @@
 # Implantação
 
+> **Servidor próprio com domínio e HTTPS em um comando:** veja [SERVIDOR.md](SERVIDOR.md)
+> (`infra/servidor/instalar.sh`: Caddy com Let's Encrypt, só as portas 80/443 expostas, backup diário).
+
 ## Docker Compose (stack completo)
 
 ```bash

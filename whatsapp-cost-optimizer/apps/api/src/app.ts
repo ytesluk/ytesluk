@@ -70,8 +70,9 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
       security: [{ bearer: [] }, { apiKey: [] }],
     },
   });
-  // The interactive docs are for development; in production the OpenAPI JSON stays for integrators.
-  if (!ctx.config.isProduction) await app.register(swaggerUi, { routePrefix: "/api/docs" });
+  // The interactive docs are for development; in production only with API_DOCS_PUBLIC=true (the page the
+  // dashboard's "API" link opens for integrators). The OpenAPI JSON is always served.
+  if (!ctx.config.isProduction || ctx.config.env.API_DOCS_PUBLIC) await app.register(swaggerUi, { routePrefix: "/api/docs" });
 
   app.addHook("onRequest", async (req, reply) => {
     void reply.header("x-request-id", req.id);
